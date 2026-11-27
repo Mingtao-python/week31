@@ -1,0 +1,4 @@
+fastapi==0.106.0
+uvicorn==0.24.0.post1
+pytest==7.4.4
+httpx==0.25.2
