@@ -6,8 +6,9 @@ client=TestClient(product.app)
 
 @pytest.fixture(autouse=True)
 def clear_state():
-    with product.lock:
-        product.insights.clear(); product.pending=0
+    with product.insight_records_lock:
+        product.insight_records.clear()
+        product.pending_insight_count = 0
     yield
 
 def create(payload=None, raw=None, headers=None):

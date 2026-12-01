@@ -7,9 +7,9 @@ client = TestClient(service.app)
 
 @pytest.fixture(autouse=True)
 def clean_jobs():
-    with service.lock:
-        service.jobs.clear()
-        service.pending = 0
+    with service.job_records_lock:
+        service.job_records.clear()
+        service.pending_job_count = 0
     yield
 
 def create(payload=None, raw=None, headers=None):
@@ -78,4 +78,4 @@ def test_result_has_no_raw_text_field():
     data=create({'label':'demo','text':'private synthetic phrase'}).json(); assert 'text' not in client.get(data['status_url']).json()
 def test_job_count_is_bounded_by_eviction():
     for i in range(service.MAX_JOBS+1): create({'label':f'n{i}','text':'small text'})
-    assert len(service.jobs)<=service.MAX_JOBS
+    assert len(service.job_records) <= service.MAX_JOBS

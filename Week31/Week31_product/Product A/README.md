@@ -14,6 +14,7 @@ A student who wants quick, local keyword hints from a short set of study notes. 
 ## Setup and run
 
 ```powershell
+cd "Week31\Week31_product\Product A"
 py -3.12 -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install -r requirements.txt
