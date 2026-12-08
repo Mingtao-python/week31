@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import re
 import threading
 import time
@@ -42,6 +43,13 @@ job_records_lock = threading.RLock()
 pending_job_count = 0
 
 
+def log_event(event: str, request_id: str, **fields: object) -> None:
+    """Emit structured operational events without request or file contents."""
+    record = {"event": event, "request_id": request_id}
+    record.update(fields)
+    logger.info(json.dumps(record, separators=(",", ":")))
+
+
 def error_response(
     status: int,
     code: str,
@@ -52,6 +60,8 @@ def error_response(
     body = {"error": {"code": code, "message": message}}
     if request_id:
         body["request_id"] = request_id
+    if request_id:
+        log_event("request_error", request_id, error_code=code)
     return JSONResponse(body, status_code=status)
 
 
@@ -148,12 +158,18 @@ def process_snippet_job(job_id: str, text: str) -> None:
         summary = summarize_snippet(text)
         with job_records_lock:
             job_records[job_id].update(state="completed", result=summary)
-        logger.info(json.dumps({"event": "job_completed", "request_id": job_records[job_id]["request_id"], "job_id": job_id}, separators=(",", ":")))
+        logger.info(json.dumps({"event": "job_completed", "request_id": job_records[job_id].get("request_id", "unknown"), "job_id": job_id}, separators=(",", ":")))
     except Exception:
         with job_records_lock:
             if job_id in job_records:
                 job_records[job_id].update(
                     state="failed",
+                    error_code="analysis_failed",
+                )
+                log_event(
+                    "job_failed",
+                    job_records[job_id].get("request_id", "unknown"),
+                    job_id=job_id,
                     error_code="analysis_failed",
                 )
     finally:
@@ -204,7 +220,7 @@ def queue_snippet_job(
             "result": None,
         }
         pending_job_count += 1
-        logger.info(json.dumps({"event": "job_accepted", "request_id": request_id, "job_id": job_id}, separators=(",", ":")))
+        log_event("job_accepted", request_id, job_id=job_id)
 
     background_tasks.add_task(process_snippet_job, job_id, text)
     return JSONResponse(
@@ -224,9 +240,27 @@ def health():
     return {"state": "ok", "service": "snippet-lab"}
 
 
-@app.post("/api/v1/requests", status_code=202)
+@app.post(
+    "/api/v1/requests",
+    status_code=202,
+    openapi_extra={
+        "requestBody": {
+            "required": True,
+            "content": {
+                "application/json": {
+                    "schema": SnippetRequest.model_json_schema(),
+                    "example": {
+                        "label": "biology",
+                        "text": "Cells store energy.",
+                    },
+                }
+            },
+        }
+    },
+)
 async def create_request(request: Request, background_tasks: BackgroundTasks):
     request_id = uuid4().hex
+    log_event("request_received", request_id, method="POST", path="/api/v1/requests")
     snippet = await parse_snippet_request(request, request_id)
     if isinstance(snippet, JSONResponse):
         return snippet
@@ -241,10 +275,16 @@ async def create_request(request: Request, background_tasks: BackgroundTasks):
 
 @app.get("/api/v1/requests/{job_id}")
 def get_request(job_id: str):
+    request_id = uuid4().hex
     with job_records_lock:
         record = job_records.get(job_id)
         if record is None:
-            return error_response(404, "job_not_found", "No local job has that ID.")
+            return error_response(
+                404,
+                "job_not_found",
+                "No local job has that ID.",
+                request_id,
+            )
         return dict(record)
 
 
@@ -307,5 +347,8 @@ async def upload_request(request: Request, background_tasks: BackgroundTasks):
         request_id,
         background_tasks,
     )
+
+
+
 
 

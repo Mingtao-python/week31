@@ -6,7 +6,7 @@ Checked: **2026-11-27**.
 - Report: the author observed a streamed `UploadFile` open under FastAPI 0.105.0 and closed while the response generator read it under 0.106.0.
 - Related fix: [PR #14099](https://github.com/fastapi/fastapi/pull/14099), merged 2025-09-29; its scope says yielded dependency cleanup is deferred until after the response completes.
 - Separate context: [Discussion #10936](https://github.com/fastapi/fastapi/discussions/10936) concerns passing an `UploadFile` to `BackgroundTasks`; it is not evidence that every background file use behaves the same way.
-- Another separate source: [PR #16467](https://github.com/fastapi/fastapi/pull/16467), checked 2026-11-27 and currently open, proposes background-task error-handling documentation. It is not the fix for #10857.
+- Another separate source: [PR #16467](https://github.com/fastapi/fastapi/pull/16467), checked on 2026-12-08 and currently open. Its official title is “Add a section on handling errors inside background tasks”; it documents task-exception behavior and is separate from the upload lifetime fix for #10857.
 
 ## Version / observation matrix
 

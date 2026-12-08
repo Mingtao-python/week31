@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import re
 import threading
 import time
@@ -42,6 +43,13 @@ insight_records_lock = threading.RLock()
 pending_insight_count = 0
 
 
+def log_event(event: str, request_id: str, **fields: object) -> None:
+    """Emit structured operational events without note or credential contents."""
+    record = {"event": event, "request_id": request_id}
+    record.update(fields)
+    logger.info(json.dumps(record, separators=(",", ":")))
+
+
 def error_response(
     status: int,
     code: str, 
@@ -53,6 +61,8 @@ def error_response(
     #body = {"error": {"code": code, "message": message}} I wrote this but vs code said it was wrong so I changed to the line above with the fix function. I don't know why it was wrong but it was:(
     if request_id:
         body["request_id"] = request_id
+    if request_id:
+        log_event("request_error", request_id, error_code=code)
     return JSONResponse(body, status_code=status)
 
 
@@ -154,12 +164,18 @@ def analyze_study_notes(insight_id: str, notes: str) -> None:
         result = make_study_insight(notes)
         with insight_records_lock:
             insight_records[insight_id].update(state="completed", result=result)
-        logger.info(json.dumps({"event": "job_completed", "request_id": insight_records[insight_id]["request_id"], "job_id": insight_id}, separators=(",", ":")))
+        logger.info(json.dumps({"event": "job_completed", "request_id": insight_records[insight_id].get("request_id", "unknown"), "job_id": insight_id}, separators=(",", ":")))
     except Exception:
         with insight_records_lock:
             if insight_id in insight_records:
                 insight_records[insight_id].update(
                     state="failed",
+                    error_code="analysis_failed",
+                )
+                log_event(
+                    "job_failed",
+                    insight_records[insight_id].get("request_id", "unknown"),
+                    job_id=insight_id,
                     error_code="analysis_failed",
                 )
     finally:
@@ -210,7 +226,7 @@ def start_insight_job(
             "result": None,
         }
         pending_insight_count += 1
-        logger.info(json.dumps({"event": "job_accepted", "request_id": request_id, "job_id": insight_id}, separators=(",", ":")))
+        log_event("job_accepted", request_id, job_id=insight_id)
 
     background_tasks.add_task(analyze_study_notes, insight_id, notes)
     return JSONResponse(
@@ -230,9 +246,27 @@ def health():
     return {"state": "ok", "service": "study-insights"}
 
 
-@app.post("/api/v1/insights", status_code=202)
+@app.post(
+    "/api/v1/insights",
+    status_code=202,
+    openapi_extra={
+        "requestBody": {
+            "required": True,
+            "content": {
+                "application/json": {
+                    "schema": InsightRequest.model_json_schema(),
+                    "example": {
+                        "subject": "biology",
+                        "notes": "Cells store energy.",
+                    },
+                }
+            },
+        }
+    },
+)
 async def create_insight(request: Request, background_tasks: BackgroundTasks):
     request_id = uuid4().hex
+    log_event("request_received", request_id, method="POST", path="/api/v1/insights")
     insight_request = await parse_insight_request(request, request_id)
     if isinstance(insight_request, JSONResponse):
         return insight_request
@@ -247,6 +281,7 @@ async def create_insight(request: Request, background_tasks: BackgroundTasks):
 
 @app.get("/api/v1/insights/{insight_id}")
 def get_insight(insight_id: str):
+    request_id = uuid4().hex
     with insight_records_lock:
         record = insight_records.get(insight_id)
         if record is None:
@@ -254,6 +289,7 @@ def get_insight(insight_id: str):
                 404,
                 "insight_not_found",
                 "No local insight has that ID.",
+                request_id,
             )
         return dict(record)
 
@@ -317,5 +353,8 @@ async def upload_notes(request: Request, background_tasks: BackgroundTasks):
         request_id,
         background_tasks,
     )
+
+
+
 
 

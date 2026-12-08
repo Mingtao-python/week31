@@ -1,6 +1,7 @@
-"""Take one local timing sample of request acceptance and job completion."""
+"""Repeat local timing samples and report HTTP and terminal-observation statistics."""
 
 import json
+import statistics
 import time
 import urllib.request
 
@@ -35,42 +36,48 @@ def wait_until_healthy():
 
 def main():
     wait_until_healthy()
-    sample_body = json.dumps(
-        {
+    http_samples = []
+    terminal_samples = []
+
+    for _ in range(20):
+        sample_body = json.dumps({
             "label": "timing-sample",
             "text": "synthetic response and task timing sample",
-        }
-    ).encode()
-
-    job_started_at = time.perf_counter()
-    response_status, accepted_job = send_request(
-        "POST",
-        "/api/v1/requests",
-        sample_body,
-        {"Content-Type": "application/json"},
-    )
-    response_ms = (time.perf_counter() - job_started_at) * 1000
-    terminal_ms = None
-
-    while time.perf_counter() - job_started_at < 4:
-        _, job_state = send_request("GET", accepted_job["status_url"])
-        if job_state["state"] in ("completed", "failed"):
-            terminal_ms = (time.perf_counter() - job_started_at) * 1000
-            break
-        time.sleep(0.01)
-
-    print(
-        json.dumps(
-            {
-                "http_status": response_status,
-                "http_response_ms": round(response_ms, 3),
-                "task_terminal_ms": round(terminal_ms, 3) if terminal_ms else None,
-                "state": job_state["state"],
-                "note": "one local sample; not a performance guarantee",
-            },
-            indent=2,
+        }).encode()
+        job_started_at = time.perf_counter()
+        response_status, accepted_job = send_request(
+            "POST",
+            "/api/v1/requests",
+            sample_body,
+            {"Content-Type": "application/json"},
         )
-    )
+        http_samples.append((time.perf_counter() - job_started_at) * 1000)
+
+        while time.perf_counter() - job_started_at < 4:
+            _, job_state = send_request("GET", accepted_job["status_url"])
+            if job_state["state"] in ("completed", "failed"):
+                terminal_samples.append((time.perf_counter() - job_started_at) * 1000)
+                break
+            time.sleep(0.01)
+
+    def stats(values):
+        ordered = sorted(values)
+        p95 = ordered[max(0, (95 * len(ordered) + 99) // 100 - 1)]
+        return {
+            "minimum_ms": round(min(values), 3),
+            "median_ms": round(statistics.median(values), 3),
+            "p95_ms": round(p95, 3),
+            "maximum_ms": round(max(values), 3),
+        }
+
+    print(json.dumps({
+        "runs": 20,
+        "poll_interval_ms": 10,
+        "http_status": response_status,
+        "http_response": stats(http_samples),
+        "terminal_observation": stats(terminal_samples),
+        "note": "Local loopback measurements only; polling interval affects terminal-observation time.",
+    }, indent=2))
 
 
 if __name__ == "__main__":

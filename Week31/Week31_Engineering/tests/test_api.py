@@ -82,3 +82,38 @@ def test_job_count_is_bounded_by_eviction():
     for i in range(service.MAX_JOBS+1): create({'label':f'n{i}','text':'small text'})
     assert len(service.job_records) <= service.MAX_JOBS
 
+def test_worker_busy_limit_rejects_extra_job_without_creating_record():
+    with service.job_records_lock:
+        service.pending_job_count = service.MAX_PENDING_JOBS
+        before = len(service.job_records)
+    response = create({'label':'capacity','text':'one synthetic text'})
+    assert response.status_code == 429
+    assert response.json()['error']['code'] == 'worker_busy'
+    assert len(service.job_records) == before
+
+def test_pending_capacity_is_released_after_failure():
+    data = create({'label':'demo','text':'[[WEEK31_CONTROLLED_FAILURE]]'}).json()
+    assert client.get(data['status_url']).json()['state'] == 'failed'
+    assert service.pending_job_count == 0
+
+def test_unknown_job_error_includes_request_id():
+    response = client.get('/api/v1/requests/missing')
+    assert response.status_code == 404
+    assert response.json()['request_id']
+
+def test_misleading_json_content_type_is_rejected():
+    response = create(raw=b'{}', headers={'content-type':'text/plain; x=application/json'})
+    assert response.status_code == 415
+
+def test_content_type_with_accepted_charset_is_accepted():
+    response = create(raw=b'{"label":"x","text":"hello"}', headers={'content-type':'application/json; charset=utf-8'})
+    assert response.status_code == 202
+
+def test_structured_logs_correlate_requests_without_raw_sensitive_text(caplog):
+    caplog.set_level("INFO")
+    data = create({'label':'log demo','text':'private synthetic log phrase'}).json()
+    client.get(data['status_url'])
+    combined = caplog.text
+    assert data['request_id'] in combined
+    assert 'private synthetic log phrase' not in combined
+

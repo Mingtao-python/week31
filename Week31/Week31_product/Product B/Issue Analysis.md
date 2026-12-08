@@ -20,4 +20,6 @@ Expected on fixed releases: the generator reads all bytes before dependency clea
 
 For independent verification, repeat each pinned environment at least three times and add a separate multipart `File(...)` case. Record Python, FastAPI, Starlette, test output and exact commands. The single runs here establish a first version comparison, not a broad compatibility guarantee.
 
-This closed issue is still a useful engineering case because it provides a version-specific symptom and a regression question. It is not an open paid order. [PR #16467](https://github.com/fastapi/fastapi/pull/16467) is a separate open documentation proposal about task errors, not part of this upload lifetime fix.
+This closed issue is still a useful engineering case because it provides a version-specific symptom and a regression question. It is not an open paid order.
+
+Official source verification on 2026-12-08: PR #16467 is open and titled “Add a section on handling errors inside background tasks.” It proposes documentation showing that a raised task exception cannot change an already-sent response and requires logging or a task queue. This PR is separate from issue #10857 and does not replace or fix the upload lifetime behavior.
