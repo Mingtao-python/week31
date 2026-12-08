@@ -13,6 +13,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 app = FastAPI(title="AI Backend Server V1 — Study Insights", version="1.0.0")
+logger = logging.getLogger("week31.product_a")
 
 MAX_JSON_BYTES = 24 * 1024
 MAX_UPLOAD_BYTES = 16 * 1024
@@ -74,8 +75,8 @@ async def parse_insight_request(
     request_id: str,
 ) -> InsightRequest | JSONResponse:
     """Check the JSON format first, then types, then study-note rules."""
-    content_type = request.headers.get("content-type", "").lower()
-    if "application/json" not in content_type:
+    content_type = request.headers.get("content-type", "").split(";", 1)[0].strip().lower()
+    if content_type != "application/json":
         return error_response(
             415, "unsupported_media_type", "Send a JSON request body.", request_id
         )
@@ -153,6 +154,7 @@ def analyze_study_notes(insight_id: str, notes: str) -> None:
         result = make_study_insight(notes)
         with insight_records_lock:
             insight_records[insight_id].update(state="completed", result=result)
+        logger.info(json.dumps({"event": "job_completed", "request_id": insight_records[insight_id]["request_id"], "job_id": insight_id}, separators=(",", ":")))
     except Exception:
         with insight_records_lock:
             if insight_id in insight_records:
@@ -208,6 +210,7 @@ def start_insight_job(
             "result": None,
         }
         pending_insight_count += 1
+        logger.info(json.dumps({"event": "job_accepted", "request_id": request_id, "job_id": insight_id}, separators=(",", ":")))
 
     background_tasks.add_task(analyze_study_notes, insight_id, notes)
     return JSONResponse(
@@ -314,3 +317,5 @@ async def upload_notes(request: Request, background_tasks: BackgroundTasks):
         request_id,
         background_tasks,
     )
+
+

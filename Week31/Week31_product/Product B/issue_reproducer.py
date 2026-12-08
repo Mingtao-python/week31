@@ -2,7 +2,7 @@
 
 from tempfile import SpooledTemporaryFile
 
-from fastapi import Depends, FastAPI, UploadFile
+from fastapi import Depends, FastAPI, File, UploadFile
 from fastapi.responses import StreamingResponse
 
 
@@ -31,3 +31,12 @@ async def stream_upload(upload: UploadFile = Depends(synthetic_upload)):
             yield chunk
 
     return StreamingResponse(response_body(), media_type="text/plain")
+
+
+@app.post('/multipart')
+async def stream_real_multipart(upload: UploadFile = File(...)):
+    async def response_body():
+        while chunk := await upload.read(8):
+            yield chunk
+    return StreamingResponse(response_body(), media_type='application/octet-stream')
+

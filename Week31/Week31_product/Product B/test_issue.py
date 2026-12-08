@@ -17,3 +17,10 @@ def test_streamed_upload_stays_open_until_the_response_finishes():
 
     assert response.status_code == 200
     assert response.content == b"synthetic upload for lifecycle test"
+
+
+def test_actual_multipart_upload_streams_file():
+    response = TestClient(issue_module.app).post('/multipart', files={'upload': ('sample.txt', b'actual multipart upload')})
+    assert response.status_code == 200
+    assert response.content == b'actual multipart upload'
+

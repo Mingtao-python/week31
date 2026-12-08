@@ -67,7 +67,9 @@ def test_backslash_filename_is_rejected():
 def test_long_filename_is_rejected():
     assert upload(filename='a'*97+'.txt').status_code==400
 def test_upload_job_does_not_echo_supplied_path():
-    response=upload(filename='chapter 1.txt'); assert 'chapter 1' not in response.text or response.status_code==202
+    response=upload(filename='chapter 1.txt')
+    assert response.status_code == 202
+    assert 'chapter 1' not in response.text
 def test_controlled_background_failure_is_observable():
     data=create({'label':'demo','text':'[[WEEK31_CONTROLLED_FAILURE]]'}).json(); job=client.get(data['status_url']).json(); assert job['state']=='failed' and job['error_code']=='analysis_failed'
 def test_failed_job_does_not_return_exception_details():
@@ -79,3 +81,4 @@ def test_result_has_no_raw_text_field():
 def test_job_count_is_bounded_by_eviction():
     for i in range(service.MAX_JOBS+1): create({'label':f'n{i}','text':'small text'})
     assert len(service.job_records) <= service.MAX_JOBS
+

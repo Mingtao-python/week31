@@ -13,6 +13,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 app = FastAPI(title="Week 31 Snippet Lab", version="1.0.0")
+logger = logging.getLogger("week31.engineering")
 
 MAX_JSON_BYTES = 24 * 1024
 MAX_UPLOAD_BYTES = 16 * 1024
@@ -73,8 +74,8 @@ async def parse_snippet_request(
     request_id: str,
 ) -> SnippetRequest | JSONResponse:
     """Check media type, JSON syntax, field types, then snippet rules."""
-    content_type = request.headers.get("content-type", "").lower()
-    if "application/json" not in content_type:
+    content_type = request.headers.get("content-type", "").split(";", 1)[0].strip().lower()
+    if content_type != "application/json":
         return error_response(
             415, "unsupported_media_type", "Send a JSON request body.", request_id
         )
@@ -147,6 +148,7 @@ def process_snippet_job(job_id: str, text: str) -> None:
         summary = summarize_snippet(text)
         with job_records_lock:
             job_records[job_id].update(state="completed", result=summary)
+        logger.info(json.dumps({"event": "job_completed", "request_id": job_records[job_id]["request_id"], "job_id": job_id}, separators=(",", ":")))
     except Exception:
         with job_records_lock:
             if job_id in job_records:
@@ -202,6 +204,7 @@ def queue_snippet_job(
             "result": None,
         }
         pending_job_count += 1
+        logger.info(json.dumps({"event": "job_accepted", "request_id": request_id, "job_id": job_id}, separators=(",", ":")))
 
     background_tasks.add_task(process_snippet_job, job_id, text)
     return JSONResponse(
@@ -304,3 +307,5 @@ async def upload_request(request: Request, background_tasks: BackgroundTasks):
         request_id,
         background_tasks,
     )
+
+

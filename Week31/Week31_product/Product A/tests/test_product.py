@@ -29,6 +29,10 @@ def test_result_discloses_local_non_generative_method():
     item=create().json(); assert 'no generative model' in client.get(item['status_url']).json()['result']['summary']
 def test_unknown_insight_returns_404(): assert client.get('/api/v1/insights/nope').status_code==404
 def test_post_wrong_media_type_returns_415(): assert create(raw=b'{}',headers={'content-type':'text/plain'}).status_code==415
+def test_json_substring_parameter_does_not_pass_media_type_check():
+    assert create(raw=b'{}',headers={'content-type':'text/plain; x=application/json'}).status_code==415
+def test_invalid_json_media_type_suffix_is_rejected():
+    assert create(raw=b'{}',headers={'content-type':'application/json-invalid'}).status_code==415
 def test_invalid_json_syntax_has_400_contract():
     result=create(raw=b'{oops'); assert result.status_code==400 and result.json()['error']['code']=='malformed_json'
 def test_json_array_is_not_an_object(): assert create(raw=b'[]').json()['error']['code']=='invalid_type'
@@ -40,7 +44,10 @@ def test_whitespace_notes_are_domain_invalid(): assert create({'subject':'math',
 def test_json_body_has_size_limit(): assert create(raw=b'{"subject":"s","notes":"'+b'x'*25000+b'"}').status_code==413
 def test_text_upload_is_accepted(): assert upload().status_code==202
 def test_empty_file_is_rejected(): assert upload(b'').status_code==422
+def test_upload_byte_limit_accepts_exact_limit(): assert upload(b'x'*16384).status_code==202
 def test_file_above_16k_is_rejected(): assert upload(b'x'*16385).status_code==413
+def test_character_limit_accepts_4000_characters(): assert upload('中'*4000 .encode('utf-8')).status_code==202
+def test_character_limit_rejects_4001_characters(): assert upload('中'*4001 .encode('utf-8')).status_code==422
 def test_misleading_content_type_is_rejected(): assert upload(media='image/png').status_code==415
 def test_non_utf8_file_is_rejected(): assert upload(b'\xff').status_code==422
 def test_traversal_filename_is_rejected(): assert upload(filename='..\\outside.txt').status_code==400
@@ -58,3 +65,4 @@ def test_keywords_are_ranked_by_count():
     item=create({'subject':'demo','notes':'memory memory memory CPU'}).json(); assert client.get(item['status_url']).json()['result']['suggested_keywords'][0]=='memory'
 def test_completion_time_is_recordable_separately_from_http_timing():
     item=create().json(); state=client.get(item['status_url']).json(); assert state['state']=='completed' and state['result']['character_count']>0
+
