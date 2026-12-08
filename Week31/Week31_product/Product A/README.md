@@ -26,7 +26,7 @@ Use `/docs` or the examples in `User Manual.md`. Run tests with `python -m pytes
 ## Contract summary
 
 | Method and path | Input | Result |
-|---|---|---|
+| --- | --- | --- |
 | `GET /health` | none | 200 local health |
 | `POST /api/v1/insights` | JSON `{subject, notes}` | 202 with `insight_id`, `request_id`, `status_url` |
 | `GET /api/v1/insights/{insight_id}` | ID | 200 state/result or 404 |

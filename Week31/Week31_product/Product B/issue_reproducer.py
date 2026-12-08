@@ -1,6 +1,7 @@
 """Minimal reproduction of FastAPI issue #10857's upload lifecycle behavior."""
 
 from tempfile import SpooledTemporaryFile
+from typing import BinaryIO, cast
 
 from fastapi import Depends, FastAPI, File, UploadFile
 from fastapi.responses import StreamingResponse
@@ -14,7 +15,7 @@ async def synthetic_upload():
     file_stream = SpooledTemporaryFile(max_size=1024, mode="w+b")
     file_stream.write(b"synthetic upload for lifecycle test")
     file_stream.seek(0)
-    upload = UploadFile(filename="sample.txt", file=file_stream)
+    upload = UploadFile(filename="sample.txt", file=cast(BinaryIO, file_stream))
 
     try:
         yield upload
